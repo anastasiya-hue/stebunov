@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StellarMind Map - Звездное небо для городов</title>
+    <title>Динамическая карта звёздного неба</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -35,6 +35,7 @@
             gap: 20px;
             flex-wrap: wrap;
             border-bottom: 2px solid #4a6fa5;
+            align-items: center;
         }
         .control-group {
             display: flex;
@@ -131,6 +132,7 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
         }
         .city-details { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
         .city-detail-item { background: #1a1a3a; padding: 10px; border-radius: 8px; text-align: center; }
@@ -224,12 +226,21 @@
             display: flex; align-items: center; justify-content: center;
             font-size: 11px; color: #ffaa00; text-align: center; padding: 5px;
         }
+        .constellation-count {
+            background: #1a1a3a;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 13px;
+            color: #aaccff;
+            margin-bottom: 10px;
+            border-left: 3px solid #667eea;
+        }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>✨ StellarAI Map</h1>
-        <p>Звездное небо для разных городов мира</p>
+        <h1>🌌 Динамическая карта звёздного неба</h1>
+        <p>Звёзды и созвездия, видимые из выбранного города в выбранное время</p>
     </div>
 
     <div class="container">
@@ -267,10 +278,11 @@
 
                 <div class="control-group">
                     <label>🕒 Время:</label>
-                    <input type="datetime-local" id="timeSelect" value="2024-12-15T21:00">
+                    <input type="datetime-local" id="timeSelect">
                 </div>
 
                 <button class="btn" id="applyCityBtn">🔄 Применить</button>
+                <button class="btn" id="nowBtn">⏱ Сейчас</button>
                 <button class="btn" id="autoDetectBtn">📍 Определить</button>
             </div>
 
@@ -295,6 +307,9 @@
                     <div style="font-size: 14px; color: #ddd; flex: 1;">
                         <strong style="color:#ffaa00">Марина Василевская</strong> — бортпроводник авиакомпании "Белавиа", первая участница космического полета из Беларуси.<br>
                         <span style="color:#ffaa00">23.03.2024 - 06.04.2024</span> — полет на МКС (Союз МС-25).
+                        <div style="margin-top: 10px;">
+                            <button class="btn" id="showFlightBtn" style="padding:8px 14px;font-size:13px;">🚀 Показать полёт</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -318,7 +333,7 @@
                         </div>
                         <div class="city-detail-item">
                             <div class="city-detail-label">Местное время</div>
-                            <div class="city-detail-value" id="localTime">21:00</div>
+                            <div class="city-detail-value" id="localTime">--:--</div>
                         </div>
                     </div>
                 </div>
@@ -327,6 +342,7 @@
             <!-- Видимые созвездия -->
             <div class="card">
                 <h2>🌌 Видимые созвездия</h2>
+                <div class="constellation-count" id="constellationCount">Созвездий видно: 0</div>
                 <div id="constellationsList" class="star-display" style="min-height:60px;">
                     Здесь появится список созвездий, видимых в выбранное время.
                 </div>
@@ -397,86 +413,151 @@
     </div>
 
     <div class="footer">
-        <p>StellarAI Map - звездное небо для любого города мира</p>
+        <p>Динамическая карта звёздного неба — звёзды и созвездия для любого города мира</p>
     </div>
 
     <script>
     /* ============================================================
-       StellarAI Map — звёздное небо по городу и дате
+       Динамическая карта звёздного неба
        ============================================================ */
 
     // ---------- 1. Каталог ярких звёзд и созвездий ----------
     const STAR_CATALOG = [
-      { name: "Бетельгейзе", constellation: "Орион", ra: 88.79, dec: 7.41, mag: 0.42,
-        info: "Красный сверхгигант, пульсирующая переменная. Одна из крупнейших известных звёзд." },
-      { name: "Ригель", constellation: "Орион", ra: 78.63, dec: -8.20, mag: 0.18,
-        info: "Голубой сверхгигант, ярчайшая звезда Ориона. Двойная система." },
-      { name: "Беллатрикс", constellation: "Орион", ra: 81.28, dec: 6.35, mag: 1.64,
-        info: "Горячая голубая звезда, третья по яркости в Орионе." },
-      { name: "Минтака", constellation: "Орион", ra: 82.82, dec: -0.30, mag: 2.23,
-        info: "Двойная звезда в поясе Ориона." },
-      { name: "Сириус", constellation: "Большой Пёс", ra: 101.29, dec: -16.72, mag: -1.46,
-        info: "Ярчайшая звезда ночного неба. Двойная система с белым карликом." },
-      { name: "Процион", constellation: "Малый Пёс", ra: 114.83, dec: 5.22, mag: 0.34,
-        info: "Яркая двойная звезда, одна из ближайших к Солнцу." },
-      { name: "Альдебаран", constellation: "Телец", ra: 68.98, dec: 16.51, mag: 0.85,
-        info: "Оранжевый гигант, ярчайшая звезда Тельца, «глаз быка»." },
-      { name: "Капелла", constellation: "Возничий", ra: 79.17, dec: 45.99, mag: 0.08,
-        info: "Система из четырёх звёзд, шестая по яркости на небе." },
-      { name: "Кастор", constellation: "Близнецы", ra: 113.65, dec: 31.89, mag: 1.58,
-        info: "Кратная система из шести звёзд." },
-      { name: "Поллукс", constellation: "Близнецы", ra: 116.33, dec: 28.03, mag: 1.14,
-        info: "Оранжевый гигант, ярчайшая звезда Близнецов." },
-      { name: "Регул", constellation: "Лев", ra: 152.09, dec: 11.97, mag: 1.35,
-        info: "Голубая звезда, ярчайшая в Льве, «сердце льва»." },
-      { name: "Дубхе", constellation: "Большая Медведица", ra: 165.93, dec: 61.75, mag: 1.79,
-        info: "Оранжевый гигант, одна из звёзд «ковша»." },
-      { name: "Мерак", constellation: "Большая Медведица", ra: 165.46, dec: 56.38, mag: 2.37,
-        info: "Звезда «ковша» Большой Медведицы." },
-      { name: "Алиот", constellation: "Большая Медведица", ra: 193.51, dec: 55.96, mag: 1.76,
-        info: "Ярчайшая звезда Большой Медведицы." },
-      { name: "Шедар", constellation: "Кассиопея", ra: 10.13, dec: 56.54, mag: 2.24,
-        info: "Оранжевый гигант, ярчайшая звезда Кассиопеи." },
-      { name: "Каф", constellation: "Кассиопея", ra: 2.29, dec: 59.15, mag: 2.27,
-        info: "Голубовато-белая звезда в «W» Кассиопеи." },
-      { name: "Денеб", constellation: "Лебедь", ra: 310.36, dec: 45.28, mag: 1.25,
-        info: "Белый сверхгигант, одна из ярчайших звёзд Млечного Пути." },
-      { name: "Вега", constellation: "Лира", ra: 279.23, dec: 38.78, mag: 0.03,
-        info: "Пятая по яркости звезда неба, была полярной ~12 тыс. лет назад." },
-      { name: "Альтаир", constellation: "Орёл", ra: 297.70, dec: 8.87, mag: 0.76,
-        info: "Белая звезда, одна из вершин «летнего треугольника»." },
-      { name: "Ахернар", constellation: "Эридан", ra: 24.43, dec: -57.24, mag: 0.46,
-        info: "Голубая звезда, ярчайшая в Эридане, видна на южном небе." },
-      { name: "Канопус", constellation: "Киль", ra: 95.99, dec: -52.70, mag: -0.72,
-        info: "Вторая по яркости звезда ночного неба." },
-      { name: "Альфа Центавра", constellation: "Центавр", ra: 219.90, dec: -60.83, mag: -0.27,
-        info: "Ближайшая к Солнцу звёздная система (4.3 св. года)." },
-      { name: "Бета Центавра", constellation: "Центавр", ra: 210.96, dec: -60.37, mag: 0.61,
-        info: "Голубой гигант, вторая по яркости в Центавре." },
-      { name: "Арктур", constellation: "Волопас", ra: 213.92, dec: 19.18, mag: -0.05,
-        info: "Оранжевый гигант, ярчайшая звезда Северного полушария." },
-      { name: "Спика", constellation: "Дева", ra: 201.30, dec: -11.16, mag: 0.98,
-        info: "Голубая звезда, ярчайшая в Деве." },
-      { name: "Антарес", constellation: "Скорпион", ra: 247.35, dec: -26.43, mag: 1.06,
-        info: "Красный сверхгигант, «сердце скорпиона»." },
-      { name: "Полярная", constellation: "Малая Медведица", ra: 37.95, dec: 89.26, mag: 1.98,
-        info: "Полярная звезда, указывает на север. Цефеида." }
+      // Орион
+      { name: "Бетельгейзе", constellation: "Орион", ra: 88.79, dec: 7.41, mag: 0.42, info: "Красный сверхгигант." },
+      { name: "Ригель", constellation: "Орион", ra: 78.63, dec: -8.20, mag: 0.18, info: "Голубой сверхгигант." },
+      { name: "Беллатрикс", constellation: "Орион", ra: 81.28, dec: 6.35, mag: 1.64, info: "Горячая голубая звезда." },
+      { name: "Минтака", constellation: "Орион", ra: 82.82, dec: -0.30, mag: 2.23, info: "Двойная звезда в поясе." },
+      { name: "Альнитак", constellation: "Орион", ra: 85.19, dec: -1.94, mag: 1.74, info: "Голубой сверхгигант в поясе." },
+      { name: "Альнилам", constellation: "Орион", ra: 84.05, dec: -1.20, mag: 1.69, info: "Голубой сверхгигант в поясе." },
+      { name: "Сайф", constellation: "Орион", ra: 86.94, dec: -9.67, mag: 2.07, info: "Оранжевый сверхгигант." },
+      // Большой Пёс
+      { name: "Сириус", constellation: "Большой Пёс", ra: 101.29, dec: -16.72, mag: -1.46, info: "Ярчайшая звезда неба." },
+      { name: "Мирзам", constellation: "Большой Пёс", ra: 95.67, dec: -17.96, mag: 1.83, info: "Белая звезда." },
+      { name: "Везен", constellation: "Большой Пёс", ra: 107.10, dec: -26.39, mag: 1.83, info: "Жёлтый сверхгигант." },
+      // Малый Пёс
+      { name: "Процион", constellation: "Малый Пёс", ra: 114.83, dec: 5.22, mag: 0.34, info: "Яркая двойная звезда." },
+      { name: "Гомейза", constellation: "Малый Пёс", ra: 115.95, dec: 6.00, mag: 2.89, info: "Белая звезда." },
+      // Телец
+      { name: "Альдебаран", constellation: "Телец", ra: 68.98, dec: 16.51, mag: 0.85, info: "Оранжевый гигант." },
+      { name: "Эль-Нат", constellation: "Телец", ra: 81.57, dec: 28.61, mag: 1.65, info: "Голубой гигант." },
+      { name: "Альциона", constellation: "Телец", ra: 56.87, dec: 24.11, mag: 2.87, info: "Плеяды." },
+      { name: "Тейят", constellation: "Телец", ra: 56.20, dec: 24.30, mag: 3.5, info: "Плеяды." },
+      // Возничий
+      { name: "Капелла", constellation: "Возничий", ra: 79.17, dec: 45.99, mag: 0.08, info: "Система из четырёх звёзд." },
+      { name: "Менкалинан", constellation: "Возничий", ra: 89.88, dec: 44.95, mag: 1.90, info: "Двойная звезда." },
+      { name: "Махасим", constellation: "Возничий", ra: 75.49, dec: 41.23, mag: 2.62, info: "Белая звезда." },
+      // Близнецы
+      { name: "Кастор", constellation: "Близнецы", ra: 113.65, dec: 31.89, mag: 1.58, info: "Кратная система." },
+      { name: "Поллукс", constellation: "Близнецы", ra: 116.33, dec: 28.03, mag: 1.14, info: "Оранжевый гигант." },
+      { name: "Альхена", constellation: "Близнецы", ra: 99.43, dec: 16.40, mag: 1.93, info: "Жёлтая звезда." },
+      // Лев
+      { name: "Регул", constellation: "Лев", ra: 152.09, dec: 11.97, mag: 1.35, info: "Голубая звезда." },
+      { name: "Денебола", constellation: "Лев", ra: 177.26, dec: 14.57, mag: 2.13, info: "Белая звезда." },
+      { name: "Альгиеба", constellation: "Лев", ra: 154.99, dec: 19.84, mag: 2.28, info: "Двойная звезда." },
+      // Большая Медведица (ковш)
+      { name: "Дубхе", constellation: "Большая Медведица", ra: 165.93, dec: 61.75, mag: 1.79, info: "Оранжевый гигант." },
+      { name: "Мерак", constellation: "Большая Медведица", ra: 165.46, dec: 56.38, mag: 2.37, info: "Белая звезда." },
+      { name: "Фекда", constellation: "Большая Медведица", ra: 178.46, dec: 53.69, mag: 2.44, info: "Белая звезда." },
+      { name: "Мегрец", constellation: "Большая Медведица", ra: 183.86, dec: 57.03, mag: 3.31, info: "Белая звезда." },
+      { name: "Алиот", constellation: "Большая Медведица", ra: 193.51, dec: 55.96, mag: 1.76, info: "Ярчайшая в ковше." },
+      { name: "Мицар", constellation: "Большая Медведица", ra: 200.98, dec: 54.93, mag: 2.23, info: "Двойная звезда." },
+      { name: "Алькаид", constellation: "Большая Медведица", ra: 206.89, dec: 49.31, mag: 1.86, info: "Голубая звезда." },
+      // Кассиопея
+      { name: "Шедар", constellation: "Кассиопея", ra: 10.13, dec: 56.54, mag: 2.24, info: "Оранжевый гигант." },
+      { name: "Каф", constellation: "Кассиопея", ra: 2.29, dec: 59.15, mag: 2.27, info: "Белая звезда." },
+      { name: "Нави", constellation: "Кассиопея", ra: 14.18, dec: 60.72, mag: 2.15, info: "Переменная." },
+      { name: "Рухбах", constellation: "Кассиопея", ra: 21.45, dec: 60.24, mag: 2.68, info: "Белая звезда." },
+      { name: "Сегин", constellation: "Кассиопея", ra: 28.60, dec: 63.67, mag: 3.35, info: "Белая звезда." },
+      // Лебедь
+      { name: "Денеб", constellation: "Лебедь", ra: 310.36, dec: 45.28, mag: 1.25, info: "Сверхгигант." },
+      { name: "Садр", constellation: "Лебедь", ra: 305.56, dec: 40.26, mag: 2.23, info: "Жёлтый гигант." },
+      { name: "Гиенах", constellation: "Лебедь", ra: 311.55, dec: 33.97, mag: 2.48, info: "Оранжевый гигант." },
+      { name: "Альбирео", constellation: "Лебедь", ra: 292.68, dec: 27.96, mag: 3.05, info: "Красивая двойная." },
+      // Лира
+      { name: "Вега", constellation: "Лира", ra: 279.23, dec: 38.78, mag: 0.03, info: "Яркая звезда." },
+      { name: "Шелиак", constellation: "Лира", ra: 282.52, dec: 33.36, mag: 3.52, info: "Двойная." },
+      { name: "Сулафат", constellation: "Лира", ra: 283.82, dec: 32.69, mag: 4.34, info: "Голубая звезда." },
+      // Орёл
+      { name: "Альтаир", constellation: "Орёл", ra: 297.70, dec: 8.87, mag: 0.76, info: "Белая звезда." },
+      { name: "Таразед", constellation: "Орёл", ra: 297.71, dec: 8.87, mag: 0.76, info: "Двойная." },
+      // Эридан
+      { name: "Ахернар", constellation: "Эридан", ra: 24.43, dec: -57.24, mag: 0.46, info: "Голубая звезда." },
+      { name: "Акамар", constellation: "Эридан", ra: 44.57, dec: -40.30, mag: 2.94, info: "Белая звезда." },
+      // Киль
+      { name: "Канопус", constellation: "Киль", ra: 95.99, dec: -52.70, mag: -0.72, info: "Вторая по яркости." },
+      { name: "Миаплацидус", constellation: "Киль", ra: 137.32, dec: -59.28, mag: 1.67, info: "Двойная." },
+      { name: "Авиор", constellation: "Киль", ra: 125.63, dec: -59.51, mag: 1.86, info: "Голубой гигант." },
+      // Центавр
+      { name: "Альфа Центавра", constellation: "Центавр", ra: 219.90, dec: -60.83, mag: -0.27, info: "Ближайшая система." },
+      { name: "Бета Центавра", constellation: "Центавр", ra: 210.96, dec: -60.37, mag: 0.61, info: "Голубой гигант." },
+      { name: "Хадар", constellation: "Центавр", ra: 210.96, dec: -60.37, mag: 0.61, info: "Двойная." },
+      // Волопас
+      { name: "Арктур", constellation: "Волопас", ra: 213.92, dec: 19.18, mag: -0.05, info: "Оранжевый гигант." },
+      { name: "Иззар", constellation: "Волопас", ra: 221.25, dec: 27.07, mag: 2.37, info: "Оранжевый гигант." },
+      { name: "Сегинус", constellation: "Волопас", ra: 229.25, dec: 17.53, mag: 3.49, info: "Белая звезда." },
+      // Дева
+      { name: "Спика", constellation: "Дева", ra: 201.30, dec: -11.16, mag: 0.98, info: "Голубая звезда." },
+      { name: "Поррима", constellation: "Дева", ra: 190.42, dec: -1.45, mag: 2.74, info: "Белая звезда." },
+      { name: "Виндемиатрикс", constellation: "Дева", ra: 195.54, dec: 10.96, mag: 2.83, info: "Оранжевый гигант." },
+      // Скорпион
+      { name: "Антарес", constellation: "Скорпион", ra: 247.35, dec: -26.43, mag: 1.06, info: "Красный сверхгигант." },
+      { name: "Акраб", constellation: "Скорпион", ra: 241.36, dec: -19.81, mag: 2.62, info: "Двойная." },
+      { name: "Шаула", constellation: "Скорпион", ra: 245.30, dec: -25.59, mag: 2.70, info: "Голубая звезда." },
+      // Малая Медведица
+      { name: "Полярная", constellation: "Малая Медведица", ra: 37.95, dec: 89.26, mag: 1.98, info: "Полярная звезда." },
+      { name: "Кохаб", constellation: "Малая Медведица", ra: 222.68, dec: 74.16, mag: 2.08, info: "Оранжевая звезда." },
+      { name: "Феркад", constellation: "Малая Медведица", ra: 230.18, dec: 71.83, mag: 3.00, info: "Белая звезда." }
     ];
 
+    // Линии, повторяющие реальные очертания созвездий
     const CONSTELLATION_LINES = [
-      ["Бетельгейзе", "Беллатрикс"],
-      ["Беллатрикс", "Минтака"],
-      ["Минтака", "Ригель"],
-      ["Ригель", "Бетельгейзе"],
-      ["Дубхе", "Мерак"],
-      ["Мерак", "Алиот"],
-      ["Шедар", "Каф"],
-      ["Кастор", "Поллукс"],
-      ["Капелла", "Альдебаран"],
-      ["Денеб", "Вега"],
-      ["Вега", "Альтаир"],
-      ["Альтаир", "Денеб"],
-      ["Альфа Центавра", "Бета Центавра"]
+      // Орион: голова, плечи, пояс, ноги
+      ["Беллатрикс","Бетельгейзе"],
+      ["Бетельгейзе","Альнитак"],
+      ["Альнитак","Альнилам"],
+      ["Альнилам","Минтака"],
+      ["Минтака","Беллатрикс"],
+      ["Минтака","Ригель"],
+      ["Альнитак","Сайф"],
+      ["Ригель","Сайф"],
+      // Большой Пёс
+      ["Мирзам","Сириус"],["Сириус","Везен"],
+      // Малый Пёс
+      ["Процион","Гомейза"],
+      // Телец (голова и рога)
+      ["Альдебаран","Эль-Нат"],["Эль-Нат","Альциона"],["Альциона","Тейят"],
+      // Возничий (пятиугольник)
+      ["Капелла","Менкалинан"],["Менкалинан","Махасим"],["Махасим","Капелла"],
+      // Близнецы
+      ["Кастор","Поллукс"],["Поллукс","Альхена"],
+      // Лев (серп)
+      ["Регул","Альгиеба"],["Альгиеба","Денебола"],
+      // Большая Медведица (ковш)
+      ["Дубхе","Мерак"],["Мерак","Фекда"],["Фекда","Мегрец"],
+      ["Мегрец","Алиот"],["Алиот","Мицар"],["Мицар","Алькаид"],
+      // Кассиопея (W)
+      ["Каф","Шедар"],["Шедар","Нави"],["Нави","Рухбах"],["Рухбах","Сегин"],
+      // Лебедь (крест)
+      ["Денеб","Садр"],["Садр","Альбирео"],["Садр","Гиенах"],
+      // Лира
+      ["Вега","Шелиак"],["Шелиак","Сулафат"],["Сулафат","Вега"],
+      // Орёл
+      ["Альтаир","Таразед"],
+      // Эридан
+      ["Ахернар","Акамар"],
+      // Киль
+      ["Канопус","Миаплацидус"],["Миаплацидус","Авиор"],
+      // Центавр
+      ["Альфа Центавра","Бета Центавра"],["Бета Центавра","Хадар"],
+      // Волопас
+      ["Арктур","Иззар"],["Иззар","Сегинус"],
+      // Дева
+      ["Спика","Поррима"],["Поррима","Виндемиатрикс"],
+      // Скорпион
+      ["Антарес","Акраб"],["Акраб","Шаула"],
+      // Малая Медведица
+      ["Полярная","Кохаб"],["Кохаб","Феркад"]
     ];
 
     // ---------- 2. Астрономические расчёты ----------
@@ -517,9 +598,11 @@
     let currentLat = 55.75;
     let currentLon = 37.62;
     let currentTz = 3;
-    let currentDate = new Date(document.getElementById('timeSelect').value || '2024-12-15T21:00');
+    let currentDate = new Date();
     let visibleStars = [];
     let selectedStar = null;
+    let flightAnim = null;
+    let flightProgress = 0;
 
     const canvas = document.getElementById('starCanvas');
     const ctx = canvas.getContext('2d');
@@ -566,12 +649,15 @@
         const { alt, az } = equatorialToHorizontal(star.ra, star.dec, currentLat, lst);
         if (alt > 5) {
           const p = project(alt, az, w, h);
-          visibleStars.push({ ...star, alt, az, x: p.x, y: p.y });
+          if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
+            visibleStars.push({ ...star, alt, az, x: p.x, y: p.y });
+          }
         }
       });
 
-      ctx.strokeStyle = 'rgba(102,126,234,0.45)';
-      ctx.lineWidth = 1.2;
+      // Линии созвездий
+      ctx.strokeStyle = 'rgba(120, 160, 255, 0.65)';
+      ctx.lineWidth = 1.4;
       CONSTELLATION_LINES.forEach(([a, b]) => {
         const sa = visibleStars.find(s => s.name === a);
         const sb = visibleStars.find(s => s.name === b);
@@ -583,35 +669,167 @@
         }
       });
 
+      // Звёзды: размер и яркость зависят от величины
       visibleStars.forEach(star => {
-        const size = Math.max(1.2, 4.5 - star.mag * 0.9);
-        ctx.beginPath();
-        ctx.arc(star.x, star.y, size, 0, Math.PI * 2);
-        ctx.fillStyle = star.name === (selectedStar && selectedStar.name)
-          ? '#ffaa00' : '#ffffff';
-        ctx.shadowColor = '#aaccff';
-        ctx.shadowBlur = 8;
-        ctx.fill();
-        ctx.shadowBlur = 0;
+        // mag: -1.46 (Сириус) .. 4.34 (слабые)
+        // Чем меньше mag, тем больше радиус
+        const radius = Math.max(1.0, 6.0 - star.mag * 1.1);
+        const glow = Math.max(4, 18 - star.mag * 2);
 
+        // Свечение
+        const grad = ctx.createRadialGradient(star.x, star.y, 0, star.x, star.y, glow);
+        grad.addColorStop(0, 'rgba(200, 220, 255, 0.9)');
+        grad.addColorStop(0.4, 'rgba(150, 180, 255, 0.35)');
+        grad.addColorStop(1, 'rgba(120, 160, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, glow, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ядро
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, radius, 0, Math.PI * 2);
+        if (star.name === (selectedStar && selectedStar.name)) {
+          ctx.fillStyle = '#ffaa00';
+        } else if (star.mag < 0.5) {
+          ctx.fillStyle = '#ffffff';
+        } else if (star.mag < 1.5) {
+          ctx.fillStyle = '#e8f0ff';
+        } else if (star.mag < 2.5) {
+          ctx.fillStyle = '#c8d8ff';
+        } else {
+          ctx.fillStyle = '#a0b8e0';
+        }
+        ctx.fill();
+
+        // Подпись для ярких звёзд
         if (star.mag < 1.6) {
           ctx.fillStyle = 'rgba(200,220,255,0.9)';
           ctx.font = '11px Segoe UI';
           ctx.textAlign = 'left';
-          ctx.fillText(star.name, star.x + 6, star.y - 6);
+          ctx.fillText(star.name, star.x + radius + 4, star.y - radius - 2);
         }
       });
 
-      const visibleConstellations = [...new Set(visibleStars.map(s => s.constellation))];
+      // Подписи созвездий
+      const constellationCenters = {};
+      visibleStars.forEach(s => {
+        if (!constellationCenters[s.constellation]) {
+          constellationCenters[s.constellation] = { x: 0, y: 0, count: 0 };
+        }
+        constellationCenters[s.constellation].x += s.x;
+        constellationCenters[s.constellation].y += s.y;
+        constellationCenters[s.constellation].count++;
+      });
+      Object.entries(constellationCenters).forEach(([c, d]) => {
+        if (d.count >= 2) {
+          const cx = d.x / d.count;
+          const cy = d.y / d.count;
+          ctx.fillStyle = 'rgba(255, 200, 100, 0.85)';
+          ctx.font = 'bold 12px Segoe UI';
+          ctx.textAlign = 'center';
+          ctx.fillText(c, cx, cy - 14);
+        }
+      });
+
+      if (flightProgress > 0) {
+        drawFlightPath(w, h);
+      }
+
+      updateConstellationsList();
+    }
+
+    function updateConstellationsList() {
+      const counts = {};
+      visibleStars.forEach(s => {
+        counts[s.constellation] = (counts[s.constellation] || 0) + 1;
+      });
+      const visibleConstellations = Object.keys(counts).filter(c => counts[c] >= 2);
+
       const listEl = document.getElementById('constellationsList');
+      const countEl = document.getElementById('constellationCount');
+      if (countEl) {
+        countEl.textContent = `Созвездий видно: ${visibleConstellations.length}`;
+      }
       if (listEl) {
         listEl.innerHTML = visibleConstellations.length
-          ? visibleConstellations.map(c => `✨ ${c}`).join('<br>')
+          ? visibleConstellations.map(c => `✨ ${c} (${counts[c]} зв.)`).join('<br>')
           : 'В данное время яркие звёзды каталога не видны над горизонтом.';
       }
     }
 
-    // ---------- 5. Клик по canvas ----------
+    // ---------- 5. Траектория полёта Марины Василевской ----------
+    function drawFlightPath(w, h) {
+      const start = { x: w * 0.15, y: h * 0.85 };
+      const end   = { x: w * 0.85, y: h * 0.2 };
+      const cx = (start.x + end.x) / 2 + (end.y - start.y) * 0.45;
+      const cy = (start.y + end.y) / 2 - (end.x - start.x) * 0.45;
+
+      ctx.strokeStyle = 'rgba(255,170,0,0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.quadraticCurveTo(cx, cy, end.x, end.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#ffaa00';
+      ctx.beginPath();
+      ctx.arc(start.x, start.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '12px Segoe UI';
+      ctx.textAlign = 'left';
+      ctx.fillText('Байконур', start.x + 10, start.y + 4);
+
+      ctx.fillStyle = '#00e0ff';
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillText('МКС', end.x + 10, end.y + 4);
+
+      const t = Math.min(1, Math.max(0, flightProgress));
+      const ix = (1-t)*(1-t)*start.x + 2*(1-t)*t*cx + t*t*end.x;
+      const iy = (1-t)*(1-t)*start.y + 2*(1-t)*t*cy + t*t*end.y;
+
+      ctx.beginPath();
+      ctx.arc(ix, iy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff5533';
+      ctx.shadowColor = '#ffaa00';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#ffcc80';
+      ctx.font = 'bold 12px Segoe UI';
+      ctx.textAlign = 'left';
+      ctx.fillText('Союз МС-25', ix + 12, iy - 8);
+    }
+
+    function startFlight() {
+      if (flightAnim) cancelAnimationFrame(flightAnim);
+      flightProgress = 0.001;
+      const startTime = performance.now();
+      const duration = 6000;
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        flightProgress = t;
+        drawSky();
+        if (t < 1) {
+          flightAnim = requestAnimationFrame(step);
+        } else {
+          flightAnim = null;
+        }
+      }
+      flightAnim = requestAnimationFrame(step);
+    }
+
+    document.getElementById('showFlightBtn').addEventListener('click', startFlight);
+
+    // ---------- 6. Клик по canvas ----------
     canvas.addEventListener('click', (e) => {
       const rect = canvas.getBoundingClientRect();
       const scaleX = canvas.width / rect.width;
@@ -647,7 +865,7 @@
       }
     });
 
-    // ---------- 6. Управление городом/временем ----------
+    // ---------- 7. Управление городом/временем ----------
     function updateCityInfo() {
       const sel = document.getElementById('citySelect');
       const opt = sel.options[sel.selectedIndex];
@@ -668,6 +886,16 @@
       document.getElementById('tzValue').textContent = `UTC${currentTz >= 0 ? '+' : ''}${currentTz}`;
     }
 
+    function syncTimeToNow() {
+      const now = new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString().slice(0, 16);
+      document.getElementById('timeSelect').value = local;
+      currentDate = new Date(local);
+      document.getElementById('localTime').textContent =
+        currentDate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    }
+
     function updateTime() {
       const val = document.getElementById('timeSelect').value;
       currentDate = val ? new Date(val) : new Date();
@@ -685,6 +913,11 @@
       updateCityInfo();
       updateTime();
       drawSky();
+    });
+
+    document.getElementById('nowBtn').addEventListener('click', () => {
+      syncTimeToNow();
+      updateTime();
     });
 
     document.getElementById('autoDetectBtn').addEventListener('click', () => {
@@ -713,7 +946,7 @@
 
     document.getElementById('timeSelect').addEventListener('change', updateTime);
 
-    // ---------- 7. ИИ-помощник ----------
+    // ---------- 8. ИИ-помощник ----------
     document.getElementById('aiExplainBtn').addEventListener('click', () => {
       const level = document.getElementById('aiLevel').value;
       const box = document.getElementById('aiExplanation');
@@ -739,7 +972,7 @@
       box.textContent = text;
     });
 
-    // ---------- 8. Викторина ----------
+    // ---------- 9. Викторина ----------
     const QUIZ = [
       { q: 'Какая звезда ярчайшая на ночном небе?', a: ['сириус'] },
       { q: 'В каком созвездии находится Бетельгейзе?', a: ['орион'] },
@@ -778,8 +1011,9 @@
       }
     });
 
-    // ---------- 9. Инициализация ----------
+    // ---------- 10. Инициализация ----------
     updateCityInfo();
+    syncTimeToNow();
     updateTime();
     drawSky();
     newQuiz();
